@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 from xml.sax.saxutils import escape
 
@@ -19,6 +20,12 @@ class PDFReportGenerator:
     def __init__(self, output_dir: str | Path):
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
+
+    @staticmethod
+    def _clean_ai_line(line: str) -> str:
+        line = re.sub(r"^\s{0,3}#{1,6}\s*", "", line)
+        line = re.sub(r"(?<!\w)\*{1,3}(?=\S)|(?<=\S)\*{1,3}(?!\w)", "", line)
+        return line.strip()
 
     @staticmethod
     def _chart_bandwidth(analytics: dict, path: Path) -> bool:
@@ -232,8 +239,9 @@ class PDFReportGenerator:
                 story.append(Paragraph("Rule-based fallback analysis — hosted AI generation was unavailable for this report.", styles["SmallNote"]))
                 if ai_result.get("notice"):
                     story.append(Paragraph(escape(ai_result["notice"]), styles["SmallNote"]))
-            for paragraph in ai_result.get("text", "").split("\n"):
-                if paragraph.strip():
+            for raw_line in ai_result.get("text", "").splitlines():
+                paragraph = self._clean_ai_line(raw_line)
+                if paragraph and not re.fullmatch(r"\*{3,}", paragraph):
                     story.append(Paragraph(escape(paragraph), styles["BodyText"]))
                     story.append(Spacer(1, 3))
 
