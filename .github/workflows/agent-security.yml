@@ -62,10 +62,11 @@ jobs:
       - name: Gitleaks (verified binary, full history)
         run: |
           base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
-          curl -sSfL -o gitleaks.tgz "${base}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o "$archive" "${base}/${archive}"
           curl -sSfL -o checksums.txt "${base}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
           sha256sum --check --ignore-missing checksums.txt
-          tar xzf gitleaks.tgz gitleaks
+          tar xzf "$archive" gitleaks
           ./gitleaks detect --source . --redact --no-banner --exit-code 0 \
             --report-format json --report-path scan-results/gitleaks-results.json
 
@@ -234,7 +235,7 @@ jobs:
         uses: zaproxy/action-baseline@v0.14.0
         with:
           target: http://localhost:8000
-          cmd_options: "-a -J zap-report.json"
+          cmd_options: "-a"
           allow_issue_writing: false
           fail_action: false
 
@@ -243,7 +244,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: dast-zap-results
-          path: zap-report.json
+          path: report_json.json
           if-no-files-found: warn
 
       - name: Show Application Logs On Failure
