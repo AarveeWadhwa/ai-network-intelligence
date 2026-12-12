@@ -1,0 +1,316 @@
+name: AI DevSecOps Agent Pipeline
+
+# Companion to devsecops.yml (which is intentionally left unchanged). This workflow:
+#   Phase 1  - saves raw Semgrep/Gitleaks/Trivy output as artifacts, normalises it to one JSON schema
+#              and enforces the failure thresholds in security-policy.json
+#   Phase 2  - runs the AI agent in read-only "propose" mode (explanations, prioritisation, proposed diffs)
+#   Phase 4  - scans the container image with Trivy and runs an OWASP ZAP baseline against the running app
+#   Phase 7  - runs programs placed in submissions/ inside an isolated Docker sandbox, measures CPU/memory/processes
+#              and fails the check when a program behaves like a resource hog, memory bomb or fork bomb
+# The agent job has read-only permissions by design: remediation (branch + PR) runs from the dashboard/CLI
+# where a human is supervising, never unattended in CI.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1"          # weekly: new CVEs appear even when code does not change
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-security-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GITLEAKS_VERSION: "8.21.2"
+
+jobs:
+  security-scans:
+    name: Scan, Normalize and Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Set Up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Tooling
+        run: |
+          python -m pip install --upgrade pip
+          pip install semgrep -r backend/requirements.txt
+          mkdir -p scan-results
+
+      - name: Semgrep (registry rules plus project rules)
+        run: |
+          semgrep scan \
+            --config p/python \
+            --config backend/app/agent/rules \
+            --metrics=off --json \
+            --output scan-results/semgrep-results.json \
+            backend/app submissions
+
+      - name: Gitleaks (verified binary, full history)
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          curl -sSfL -o gitleaks.tgz "${base}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o checksums.txt "${base}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          sha256sum --check --ignore-missing checksums.txt
+          tar xzf gitleaks.tgz gitleaks
+          ./gitleaks detect --source . --redact --no-banner --exit-code 0 \
+            --report-format json --report-path scan-results/gitleaks-results.json
+
+      - name: Trivy Filesystem Scan (JSON)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: json
+          output: scan-results/trivy-fs-results.json
+          scanners: vuln,misconfig,secret
+          skip-dirs: node_modules,.venv,.git
+          exit-code: "0"
+
+      - name: Save Raw Scanner Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: raw-scanner-results
+          path: scan-results/
+          if-no-files-found: warn
+
+      - name: Normalize Into Common JSON Format
+        working-directory: backend
+        run: |
+          python -m app.agent.cli normalize \
+            --raw-dir ../scan-results --repo-root .. \
+            --out ../scan-results/security-report.json
+
+      - name: Save Normalized Security Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-report-normalized
+          path: scan-results/security-report.json
+          if-no-files-found: warn
+
+      - name: Enforce Security Thresholds
+        working-directory: backend
+        run: |
+          set +e
+          python -m app.agent.cli gate --report ../scan-results/security-report.json \
+            --policy ../security-policy.json --out ../scan-results/gate-result.json
+          code=$?
+          {
+            echo "### Security gate"
+            python - <<'PY'
+          import json
+          r = json.load(open("../scan-results/gate-result.json"))
+          print("**" + ("PASSED" if r["passed"] else "FAILED") + "**  ")
+          print("Counts (after ignores/accepted risks): " + ", ".join(f"{k}={v}" for k, v in r["gated_counts"].items()))
+          for v in r["violations"]:
+              print("- " + v["message"])
+          PY
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+
+  ai-agent:
+    name: AI Agent Analysis (read-only)
+    needs: security-scans
+    if: ${{ !cancelled() && needs.security-scans.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+
+      - name: Set Up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+
+      - name: Download Raw Scanner Results
+        uses: actions/download-artifact@v4
+        with:
+          name: raw-scanner-results
+          path: scan-results
+
+      - name: Run Agent (propose mode)
+        working-directory: backend
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.1-flash-lite' }}
+          AGENT_DATA_DIR: ${{ runner.temp }}/agent-data
+        run: |
+          python -m app.agent.cli run --autonomy propose \
+            --scan-dir ../scan-results --output ../agent-report.json
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          r = json.load(open("../agent-report.json"))
+          m = r["metrics"]
+          print("### AI agent report")
+          print(f"Engine: `{r['engine']}`  ")
+          print(r["summary"] + "\n")
+          print(f"- Findings: {m['total_findings']}  |  Proposed fixes: {m['findings_targeted']}  |  Need a human: {m['human_escalations']}")
+          PY
+
+      - name: Save Agent Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-agent-report
+          path: agent-report.json
+          if-no-files-found: ignore
+
+  container-scan:
+    name: Container Image Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+
+      - name: Build Image
+        run: docker build -t ai-network-intelligence:${{ github.sha }} .
+
+      - name: Trivy Image Scan (JSON)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ai-network-intelligence:${{ github.sha }}
+          format: json
+          output: trivy-image-results.json
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+
+      - name: Save Container Scan Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: container-scan-results
+          path: trivy-image-results.json
+          if-no-files-found: warn
+
+      - name: Fail On Fixable Critical Vulnerabilities
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ai-network-intelligence:${{ github.sha }}
+          format: table
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          skip-setup-trivy: true
+
+  dast:
+    name: OWASP ZAP Baseline (DAST)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+
+      - name: Build And Start Application
+        run: |
+          docker build -t app-under-test .
+          docker run -d --name app-under-test -p 8000:8000 app-under-test
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8000/health && break
+            sleep 2
+          done
+          curl -fsS http://localhost:8000/health
+
+      - name: ZAP Baseline Scan
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: http://localhost:8000
+          cmd_options: "-a -J zap-report.json"
+          allow_issue_writing: false
+          fail_action: false
+
+      - name: Save ZAP Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dast-zap-results
+          path: zap-report.json
+          if-no-files-found: warn
+
+      - name: Show Application Logs On Failure
+        if: failure()
+        run: docker logs app-under-test | tail -50
+
+  program-behavior:
+    name: Program Behavior Sandbox
+    runs-on: ubuntu-latest
+    # Safe for pull requests from forks: runs with a read-only token and no secrets, and the program itself runs in a
+    # container with no network, a read-only filesystem, no capabilities and hard memory/CPU/process limits.
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+
+      - name: Set Up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+
+      - name: Analyse Submitted Programs In The Sandbox
+        id: analyse
+        working-directory: backend
+        run: |
+          if ls ../submissions/*/ >/dev/null 2>&1; then
+            docker pull python:3.12-slim
+            python -m app.agent.cli analyze-program --path ../submissions --backend docker --out ../behavior-report.json
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No programs in submissions/, nothing to analyse."
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Save Behavior Results
+        if: steps.analyse.outputs.found == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: behavior-results
+          path: behavior-report.json
+
+      - name: Enforce Behavior Policy
+        if: steps.analyse.outputs.found == 'true'
+        working-directory: backend
+        run: |
+          set +e
+          mkdir -p ../behavior-raw && cp ../behavior-report.json ../behavior-raw/
+          python -m app.agent.cli normalize --raw-dir ../behavior-raw --repo-root .. --out ../behavior-security.json
+          python -m app.agent.cli gate --report ../behavior-security.json --policy ../security-policy.json --no-strict --out ../behavior-gate.json
+          code=$?
+          {
+            echo "### Program behavior sandbox"
+            python - <<'PY'
+          import json
+          r = json.load(open("../behavior-report.json"))
+          print("| Program | Result | Peak CPU | Peak memory | What was seen |")
+          print("|---|---|---|---|---|")
+          for p in r["programs"]:
+              cpu = max((s["cpu"] for s in p["samples"]), default=0)
+              res = p.get("result", {})
+              seen = "; ".join(f["title"] for f in p["findings"]) or "nothing unusual"
+              worst = "FAIL" if any(f["severity"] in ("critical", "high", "medium") for f in p["findings"]) else "pass"
+              print(f"| {p['name']} | {worst} | {cpu:.0f}% | {res.get('peak_rss_mb', 0)} MB | {seen} |")
+          PY
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $code

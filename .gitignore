@@ -1,0 +1,33 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Python virtual environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+node_modules/
+dist/
+
+# Local scan data and generated artifacts
+backend/data/
+evaluation/results/
+
+# Local databases
+*.db
+*.db-shm
+*.db-wal
+
+# Generated reports
+generated_reports/
+backend/generated_reports/
+
+# IDE and operating system files
+.vscode/
+.idea/
+.DS_Store
+
+# Logs
+*.log

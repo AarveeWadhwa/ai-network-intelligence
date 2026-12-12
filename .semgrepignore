@@ -1,0 +1,7 @@
+node_modules/
+.venv/
+venv/
+frontend/dist/
+generated_reports/
+backend/data/
+.pytest_cache/

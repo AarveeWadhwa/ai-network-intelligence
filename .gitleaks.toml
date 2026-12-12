@@ -1,0 +1,11 @@
+title = "ai-network-intelligence gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Intentionally vulnerable evaluation corpus and generated results. They hold no real credentials; the secret fixture is generated at runtime."
+paths = [
+  '''evaluation/vulnerable_samples/''',
+  '''evaluation/results/''',
+]

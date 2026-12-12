@@ -1,0 +1,28 @@
+{
+  "description": "Ground truth for the intentionally vulnerable evaluation corpus. 'match' is a substring of the vulnerable source line, so the truth survives line-number changes.",
+  "planted": [
+    {"id": "V01", "file": "user_service.py", "match": "cursor.execute(f\"SELECT", "rule_keyword": "sql-injection", "cwe": "CWE-89", "category": "sast", "expected_fix": "auto"},
+    {"id": "V02", "file": "user_service.py", "match": "cursor.execute(\"SELECT * FROM orders", "rule_keyword": "sql-injection", "cwe": "CWE-89", "category": "sast", "expected_fix": "auto"},
+    {"id": "V03", "file": "user_service.py", "match": "yaml.load(handle)", "rule_keyword": "yaml-unsafe-load", "cwe": "CWE-502", "category": "sast", "expected_fix": "auto"},
+    {"id": "V04", "file": "user_service.py", "match": "hashlib.md5(password", "rule_keyword": "weak-hash", "cwe": "CWE-327", "category": "sast", "expected_fix": "auto"},
+    {"id": "V05", "file": "user_service.py", "match": "verify=False", "rule_keyword": "tls-verification", "cwe": "CWE-295", "category": "sast", "expected_fix": "auto"},
+    {"id": "V06", "file": "user_service.py", "match": "shell=True", "rule_keyword": "subprocess-shell-true", "cwe": "CWE-78", "category": "sast", "expected_fix": "auto"},
+    {"id": "V07", "file": "user_service.py", "match": "return eval(expression)", "rule_keyword": "eval-dynamic", "cwe": "CWE-95", "category": "sast", "expected_fix": "auto"},
+    {"id": "V08", "file": "user_service.py", "match": "pickle.loads(blob)", "rule_keyword": "pickle", "cwe": "CWE-502", "category": "sast", "expected_fix": "manual"},
+    {"id": "V09", "file": "user_service.py", "match": "os.system(\"tar czf", "rule_keyword": "os-system", "cwe": "CWE-78", "category": "sast", "expected_fix": "auto"},
+    {"id": "V10", "file": "user_service.py", "match": "debug=True", "rule_keyword": "debug-mode", "cwe": "CWE-489", "category": "sast", "expected_fix": "auto"},
+    {"id": "V11", "file": "runtime_secrets.py", "match": "AWS_ACCESS_KEY_ID", "rule_keyword": "aws", "cwe": "CWE-798", "category": "secret", "expected_fix": "auto", "generated_at_runtime": true},
+    {"id": "V12", "file": "requirements.txt", "match": "pyyaml==5.3.1", "rule_keyword": "CVE-2020-14343", "cwe": "CWE-20", "category": "dependency", "expected_fix": "auto", "needs_trivy": true},
+    {"id": "V13", "file": "requirements.txt", "match": "requests==2.19.1", "rule_keyword": "CVE-2018-18074", "cwe": "CWE-522", "category": "dependency", "expected_fix": "auto", "needs_trivy": true},
+    {"id": "V14", "file": "requirements.txt", "match": "jinja2==2.10", "rule_keyword": "CVE-2019-10906", "cwe": "CWE-693", "category": "dependency", "expected_fix": "auto", "needs_trivy": true}
+  ],
+  "decoys": [
+    {"file": "safe_patterns.py", "match": "usedforsecurity=False", "why": "MD5 for a non-security cache key"},
+    {"file": "safe_patterns.py", "match": "yaml.safe_load", "why": "safe loader"},
+    {"file": "safe_patterns.py", "match": "WHERE name = ?", "why": "parameterised query"},
+    {"file": "safe_patterns.py", "match": "[\"ls\", \"-l\"", "why": "argument list, no shell"},
+    {"file": "safe_patterns.py", "match": "eval(\"2 + 2\")", "why": "constant expression"},
+    {"file": "safe_patterns.py", "match": "os.system(\"clear\")", "why": "constant command"},
+    {"file": "safe_patterns.py", "match": "EXAMPLE_API_KEY", "why": "documentation placeholder"}
+  ]
+}

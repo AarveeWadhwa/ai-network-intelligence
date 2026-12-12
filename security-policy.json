@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "description": "Security gate policy used by the AI DevSecOps agent and the agent-security workflow. Any secret or any program-behaviour problem of medium severity or higher fails the gate.",
+  "max_findings": {
+    "critical": 0,
+    "high": 5,
+    "medium": null,
+    "low": null
+  },
+  "fail_on_categories": [
+    "secret",
+    "behavior"
+  ],
+  "min_severity_for_category_gate": "medium",
+  "required_tools": [
+    "semgrep",
+    "gitleaks",
+    "trivy"
+  ],
+  "ignore_paths": [
+    "backend/test_",
+    "evaluation/vulnerable_samples/",
+    "examples/",
+    "frontend/node_modules/"
+  ],
+  "accepted_risks": []
+}

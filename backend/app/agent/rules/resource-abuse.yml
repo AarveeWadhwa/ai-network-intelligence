@@ -1,0 +1,88 @@
+rules:
+  - id: ainip.python.busy-loop-without-pause
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Endless loop with no sleep, wait, break or return inside it. A loop like this keeps a CPU core at 100%.
+      Add a pause (time.sleep) or a blocking wait, or give the loop an exit condition.
+    metadata:
+      cwe: ["CWE-835: Loop with Unreachable Exit Condition ('Infinite Loop')"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: MEDIUM
+    patterns:
+      - pattern: |
+          while True:
+            ...
+      - pattern-not: |
+          while True:
+            ...
+            time.sleep(...)
+            ...
+      - pattern-not: |
+          while True:
+            ...
+            break
+            ...
+      - pattern-not: |
+          while True:
+            ...
+            return ...
+            ...
+      - pattern-not: |
+          while True:
+            ...
+            await ...
+            ...
+
+  - id: ainip.python.unbounded-growth-loop
+    languages: [python]
+    severity: WARNING
+    message: A loop that never ends keeps adding items to a list. Memory use will grow without limit.
+    metadata:
+      cwe: ["CWE-770: Allocation of Resources Without Limits or Throttling"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+    pattern: |
+      while True:
+        ...
+        $L.append(...)
+        ...
+
+  - id: ainip.python.process-spawn-in-endless-loop
+    languages: [python]
+    severity: ERROR
+    message: Processes are started inside an endless loop. This is the shape of a fork bomb.
+    metadata:
+      cwe: ["CWE-400: Uncontrolled Resource Consumption"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+    pattern-either:
+      - pattern: |
+          while True:
+            ...
+            os.fork()
+            ...
+      - pattern: |
+          while True:
+            ...
+            subprocess.Popen(...)
+            ...
+      - pattern: |
+          while True:
+            ...
+            multiprocessing.Process(...)
+            ...
+
+  - id: ainip.python.os-fork
+    languages: [python]
+    severity: WARNING
+    message: os.fork() duplicates the whole process. Make sure the number of copies is strictly bounded.
+    metadata:
+      cwe: ["CWE-400: Uncontrolled Resource Consumption"]
+      confidence: MEDIUM
+      likelihood: LOW
+      impact: MEDIUM
+    pattern: os.fork()

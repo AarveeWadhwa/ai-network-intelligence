@@ -1,0 +1,11 @@
+finding_id,description,manual_minutes,notes
+V01,SQL injection (f-string),,Time a developer takes to locate, fix and test
+V02,SQL injection (concatenation),,
+V03,yaml.load,,
+V04,md5 password hash,,
+V05,TLS verify disabled,,
+V06,shell=True,,
+V07,eval,,
+V09,os.system,,
+V10,debug=True,,
+V11,hard-coded AWS key,,

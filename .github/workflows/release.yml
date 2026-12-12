@@ -1,0 +1,95 @@
+name: Release Package
+
+# Builds the one-download package your users run on their own computer (so the monitor can read THEIR network),
+# after the tests and the security gate pass. Create a release by pushing a tag:  git tag v1.0.0 && git push origin v1.0.0
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt pytest pytest-asyncio
+          python -m pytest backend/ -v --asyncio-mode=auto
+
+  build:
+    name: Build And Publish Package
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write          # create the GitHub release
+      id-token: write          # build provenance (sigstore)
+      attestations: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build Dashboard
+        working-directory: frontend
+        env:
+          VITE_AGENT_BASE: ""                     # the packaged dashboard is served by the agent service itself
+          VITE_MONITOR_BASE: "/monitor-api"
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Assemble Package
+        run: |
+          name="network-intelligence-${GITHUB_REF_NAME//\//-}"
+          root="dist-package/$name"
+          mkdir -p "$root/frontend"
+          cp -r backend docs scripts examples submissions "$root/"
+          cp security-policy.json README.md "$root/"
+          cp -r frontend/dist "$root/frontend/dist"
+          rm -rf "$root/backend/.env" "$root/backend/data"
+          find "$root" -name __pycache__ -type d -prune -exec rm -rf {} +
+          test -f "$root/frontend/dist/index.html"
+          cat > "dist-package/$name/START-HERE.txt" <<'TXT'
+          Network Intelligence: run it on your own computer
+          1. Install Python 3.10 or newer.
+          2. pip install -r backend/requirements.txt
+          3. python scripts/run_local.py
+          Your browser opens at http://127.0.0.1:8001
+          Why local? A website on another server cannot read your computer's network. This package can.
+          Optional: copy backend/.env.example to backend/.env and add GEMINI_API_KEY for AI explanations.
+          TXT
+          (cd dist-package && zip -qr "$name.zip" "$name")
+          (cd dist-package && sha256sum "$name.zip" > "$name.zip.sha256")
+          echo "PACKAGE=dist-package/$name.zip" >> "$GITHUB_ENV"
+
+      - name: Attest Build Provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ${{ env.PACKAGE }}
+
+      - name: Publish Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$PACKAGE" "$PACKAGE.sha256" \
+            --title "Network Intelligence $GITHUB_REF_NAME" --generate-notes
+
+      - name: Keep Package As Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: network-intelligence-package
+          path: |
+            ${{ env.PACKAGE }}
+            ${{ env.PACKAGE }}.sha256
