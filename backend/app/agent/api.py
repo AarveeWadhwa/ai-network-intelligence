@@ -233,7 +233,8 @@ def ci_status() -> dict[str, Any]:
     if not ci.configured:
         return base
     try:
-        base["runs"] = ci.list_runs()
+        # Include enough recent runs that Dependabot PR checks cannot hide the latest main-branch check.
+        base["runs"] = ci.list_runs(20)
     except CIError as error:
         base["error"] = str(error)
     return base
@@ -258,8 +259,13 @@ def ci_import(body: ImportRequest) -> dict[str, Any]:
     if _state["lock"].locked():
         raise HTTPException(409, "An agent run is already in progress.")
     try:
-        runs = ci.list_runs(20)
-        run = next((r for r in runs if r["id"] == body.run_id), None) if body.run_id else next((r for r in runs if r["status"] == "completed"), None)
+        runs = ci.list_runs(30)
+        if body.run_id:
+            run = next((r for r in runs if r["id"] == body.run_id), None)
+        else:
+            completed = [r for r in runs if r["status"] == "completed"]
+            run = next((r for r in completed if r["event"] == "push" and r["branch"] == ci.settings.base_branch), None)
+            run = run or next(iter(completed), None)
         if run is None:
             raise HTTPException(404, "No finished GitHub check was found yet. Push a commit and wait for the workflow to finish.")
         if run["status"] != "completed":
