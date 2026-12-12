@@ -83,7 +83,7 @@ jobs:
 
       - name: Save Raw Scanner Results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: raw-scanner-results
           path: scan-results/
@@ -98,7 +98,7 @@ jobs:
 
       - name: Save Normalized Security Report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: security-report-normalized
           path: scan-results/security-report.json
@@ -170,7 +170,7 @@ jobs:
 
       - name: Save Agent Report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ai-agent-report
           path: agent-report.json
@@ -198,7 +198,7 @@ jobs:
 
       - name: Save Container Scan Results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: container-scan-results
           path: trivy-image-results.json
@@ -241,7 +241,7 @@ jobs:
 
       - name: Save ZAP Results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dast-zap-results
           path: report_json.json
@@ -285,7 +285,7 @@ jobs:
 
       - name: Save Behavior Results
         if: steps.analyse.outputs.found == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: behavior-results
           path: behavior-report.json
