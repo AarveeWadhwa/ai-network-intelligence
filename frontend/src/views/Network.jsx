@@ -76,7 +76,8 @@ export default function Network() {
       const url = URL.createObjectURL(blob);
       Object.assign(document.createElement("a"), { href: url, download: `network-report-${new Date().toISOString().slice(0, 10)}.pdf` }).click();
       URL.revokeObjectURL(url);
-      setReport({ busy: false, tone: "good", note: aiStatus === "success" || aiStatus === "ok" ? "Your report was downloaded." : "Your report was downloaded. The AI summary was unavailable, so it contains the measurements only." });
+      const aiGenerated = ["generated", "success", "ok"].includes(aiStatus);
+      setReport({ busy: false, tone: "good", note: aiGenerated ? "Your report was downloaded with an AI-generated summary." : "Your report was downloaded with a rule-based summary because hosted AI generation was unavailable." });
     } catch (e) { setReport({ busy: false, tone: "bad", note: `The report could not be made: ${e.message}` }); }
   };
 
