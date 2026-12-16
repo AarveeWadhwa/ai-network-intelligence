@@ -1,9 +1,9 @@
-def parse_demo_value(value):
+def parse_demo_values(first, second, third, fourth, fifth, sixth):
     return [
-        eval(value),
-        eval(value),
-        eval(value),
-        eval(value),
-        eval(value),
-        eval(value),
+        eval(first),
+        eval(second),
+        eval(third),
+        eval(fourth),
+        eval(fifth),
+        eval(sixth),
     ]
