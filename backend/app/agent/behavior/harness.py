@@ -134,7 +134,7 @@ def main() -> int:
     started = time.monotonic()
     with open(so, "wb") as fo, open(se, "wb") as fe:
         try:
-            child = subprocess.Popen(cmd, stdout=fo, stderr=fe, stdin=subprocess.DEVNULL, start_new_session=True, preexec_fn=limits)
+            child = subprocess.Popen(cmd, stdout=fo, stderr=fe, stdin=subprocess.DEVNULL, start_new_session=True, preexec_fn=limits, shell=False)
         except OSError as error:
             (out / "result.json").write_text(json.dumps({"launch_error": f"{type(error).__name__}: {error}", "exit_code": None, "duration_s": 0}))
             return 0
