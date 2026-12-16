@@ -102,13 +102,11 @@ def _run_docker(program: Path, cmd: list[str], limits: Limits, out: Path) -> int
               "-v", f"{program.resolve()}:/work:ro", "-v", f"{HARNESS.parent.resolve()}:/harness:ro", "-v", f"{out.resolve()}:/out:rw", "-w", "/work",
               IMAGE, "python", "/harness/harness.py", "--out", "/out", "--timeout", str(limits.timeout_s), "--interval", str(limits.interval_s), "--", *cmd]
     try:
-        proc = subprocess.run(docker, capture_output=True, text=True, timeout=limits.timeout_s + 90, check=False)
+        proc = subprocess.run(docker, capture_output=True, text=True, timeout=limits.timeout_s + 90, check=False, shell=False)
         return proc.returncode
     except subprocess.TimeoutExpired:
-        subprocess.run(["docker", "kill", name], capture_output=True, check=False)
+        subprocess.run(["docker", "kill", name], capture_output=True, check=False, shell=False)
         return 124
-
-
 def analyze_program(program: Path, limits: Limits | None = None, backend: str = "auto") -> dict[str, Any]:
     """Run one program folder in the sandbox and return a report entry (samples + findings)."""
     limits = limits or Limits()
