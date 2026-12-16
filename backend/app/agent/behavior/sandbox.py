@@ -107,6 +107,8 @@ def _run_docker(program: Path, cmd: list[str], limits: Limits, out: Path) -> int
     except subprocess.TimeoutExpired:
         subprocess.run(["docker", "kill", name], capture_output=True, check=False, shell=False)
         return 124
+
+def analyze_program(program: Path, limits: Limits | None = None, backend: str = "auto") -> dict[str, Any]:
     limits = limits or Limits()
     program = Path(program).resolve()
     backend = choose_backend(backend)
