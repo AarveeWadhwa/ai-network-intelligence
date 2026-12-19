@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from app.agent.config import AgentSettings
@@ -75,13 +76,31 @@ class GitOps:
         return self._git("rev-parse", "HEAD").stdout.strip()
 
     # -- worktree lifecycle -------------------------------------------
-    def create_worktree(self, run_id: str) -> Worktree:
+    def fetch_commit(self, commit_sha: str) -> None:
+        """Fetch an exact remote commit using the configured token without embedding it in the remote URL."""
+        if not re.fullmatch(r"[0-9a-fA-F]{40}", commit_sha or ""):
+            raise GitError("the checked GitHub commit id is invalid")
+        if not self.is_repo():
+            raise GitError("the configured project folder is not a git repository")
+        remote = self._git("remote", "get-url", "origin", check=False).stdout.strip()
+        match = re.search(r"github\.com[:/]([\w.\-]+/[\w.\-]+?)(?:\.git)?$", remote)
+        if not match or match.group(1).lower() != (self.repository_slug() or "").lower():
+            raise GitError("the local origin does not match the configured GitHub repository")
+        if not self.settings.github_token:
+            raise GitError("a GitHub token is required to fetch the checked commit")
+        header = f"http.https://github.com/.extraheader=AUTHORIZATION: basic {self._auth_header_value()}"
+        self._git("fetch", "--no-tags", "origin", commit_sha, config=[header])
+        exists = self._git("cat-file", "-e", f"{commit_sha}^{{commit}}", check=False)
+        if exists.returncode != 0:
+            raise GitError("the checked commit was not available from the configured GitHub repository")
+
+    def create_worktree(self, run_id: str, base_sha: str | None = None) -> Worktree:
         if not self.is_repo():
             raise GitError("target directory is not a git repository")
         branch = f"agent/fix-{run_id}"
         path = Path(tempfile.mkdtemp(prefix=f"agent-wt-{run_id}-"))
         shutil.rmtree(path)                                  # git requires the directory not to exist
-        base = self.head_sha()
+        base = base_sha or self.head_sha()
         self._git("worktree", "add", "-b", branch, str(path), base)
         return Worktree(path=path, branch=branch, base_sha=base)
 
@@ -154,7 +173,12 @@ class GitOps:
             with urlopen(request, timeout=30) as response:
                 return json.loads(response.read().decode() or "{}")
         except HTTPError as error:
-            raise GitError(f"GitHub API {method} {path.split('?')[0]} failed with HTTP {error.code}") from error
+            try:
+                detail = json.loads(error.read().decode("utf-8")).get("message", "")
+            except (UnicodeDecodeError, ValueError, AttributeError):
+                detail = ""
+            suffix = f": {self._scrub(str(detail)[:240])}" if detail else ""
+            raise GitError(f"GitHub API {method} {path.split('?')[0]} failed with HTTP {error.code}{suffix}") from error
         except (URLError, TimeoutError, OSError) as error:
             raise GitError(f"GitHub API unreachable: {type(error).__name__}") from error
 
@@ -169,4 +193,17 @@ class GitOps:
         return {"url": pr.get("html_url"), "number": pr.get("number")}
 
     def merge_pull_request(self, number: int) -> dict[str, Any]:
+        slug = self.repository_slug()
+        pr = self._api("GET", f"/repos/{slug}/pulls/{number}")
+        if pr.get("merged"):
+            return {"merged": True}
+        if pr.get("state") != "open":
+            raise GitError("GitHub cannot merge this pull request because it is no longer open.")
+        if pr.get("mergeable") is False:
+            raise GitError("GitHub cannot merge this pull request because it conflicts with the base branch. Update the branch or resolve the conflicts on GitHub, then retry.")
         return self._api("PUT", f"/repos/{self.repository_slug()}/pulls/{number}/merge", {"merge_method": "squash"})
+
+    def branch_sha(self, branch: str) -> str | None:
+        data = self._api("GET", f"/repos/{self.repository_slug()}/branches/{quote(branch, safe='')}")
+        sha = (data.get("commit") or {}).get("sha")
+        return str(sha) if sha else None

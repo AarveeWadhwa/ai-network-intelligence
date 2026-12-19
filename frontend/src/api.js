@@ -27,8 +27,8 @@ export const agent = {
   approvals: () => request(AGENT, "/api/approvals"),
   incidents: (minutes = 60) => request(AGENT, `/api/runtime/incidents?period_minutes=${minutes}`),
   startRun: (options) => request(AGENT, "/api/agent/runs", { method: "POST", body: options, auth: true }),
-  decide: (id, decision, approver, comment) =>
-    request(AGENT, `/api/approvals/${id}/decision`, { method: "POST", auth: true, body: { decision, approver, comment } }),
+  decide: (id, decision, approver, comment, runId) =>
+    request(AGENT, `/api/approvals/${id}/decision`, { method: "POST", auth: true, body: { decision, approver, comment, run_id: runId } }),
   trends: () => request(AGENT, "/api/trends"),
   programCaps: () => request(AGENT, "/api/programs/capabilities"),
   programs: () => request(AGENT, "/api/programs"),
@@ -37,7 +37,9 @@ export const agent = {
   ciStatus: () => request(AGENT, "/api/ci/status"),
   ciJobs: (runId) => request(AGENT, `/api/ci/runs/${runId}/jobs`),
   ciImport: (body) => request(AGENT, "/api/ci/import", { method: "POST", body, auth: true }),
-  merge: (id) => request(AGENT, `/api/approvals/${id}/merge`, { method: "POST", auth: true }),
+  ciSuggestFixes: (runId) => request(AGENT, "/api/ci/suggest-fixes", { method: "POST", body: { run_id: runId }, auth: true }),
+  ciTestFixes: (runId) => request(AGENT, "/api/ci/test-fixes", { method: "POST", body: { run_id: runId }, auth: true }),
+  merge: (id, runId) => request(AGENT, `/api/approvals/${id}/merge`, { method: "POST", body: { run_id: runId }, auth: true }),
 };
 
 export const monitor = {

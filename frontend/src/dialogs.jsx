@@ -4,7 +4,7 @@ import { AUTONOMY } from "./plain.js";
 import { Dialog, Notice, Tag } from "./ui.jsx";
 import { session } from "./store.js";
 
-export function RunDialog({ initial = "observe", token, setToken, onClose, onStarted }) {
+export function RunDialog({ initial = "observe", token, setToken, data, onClose, onStarted }) {
   const [mode, setMode] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -12,7 +12,10 @@ export function RunDialog({ initial = "observe", token, setToken, onClose, onSta
     setBusy(true); setError(null);
     try {
       setAgentToken(token);
-      await agent.startRun({ autonomy: mode, run_scanners: true, create_pr: true, trigger: "dashboard" });
+      if (data?.ci && mode === "remediate") await agent.ciTestFixes(data.run_id);
+      else if (data?.ci && mode === "propose") await agent.ciSuggestFixes(data.run_id);
+      else if (data?.ci && mode === "observe") await agent.ciImport({ run_id: data.ci.run_id, autonomy: "observe" });
+      else await agent.startRun({ autonomy: mode, run_scanners: true, create_pr: true, trigger: "dashboard" });
       onStarted();
     } catch (e) { setError(e.message); setBusy(false); }
   };
@@ -21,6 +24,8 @@ export function RunDialog({ initial = "observe", token, setToken, onClose, onSta
       footer={<><button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn primary" disabled={busy || !token} onClick={start}>{busy ? "Starting…" : mode === "observe" ? "Start the check" : mode === "propose" ? "Suggest fixes" : "Test fixes on a safe copy"}</button></>}>
       <p className="lede">Choose how far the assistant should go. You can always run a bigger step later.</p>
+      {mode === "remediate" && data?.ci?.source_snapshot && (
+        <Notice tone="info">This uses the exact checked commit, tests fixes in a separate safe copy, then pushes a review branch and opens a GitHub pull request if your token permits it. It never merges the pull request.</Notice>)}
       <div className="choices" role="radiogroup" aria-label="How far should the assistant go?">
         {Object.entries(AUTONOMY).map(([key, a]) => (
           <label key={key} className={`choice ${mode === key ? "on" : ""}`}>

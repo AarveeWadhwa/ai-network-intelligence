@@ -15,6 +15,8 @@ from typing import Callable
 
 from app.agent.models import ScanReport, VerificationResult
 
+CODE_SCANNERS = {"semgrep", "gitleaks", "trivy"}
+
 
 def run_tests(worktree: Path, command: str | None = None, timeout: int = 600) -> dict:
     cmd = shlex.split(command) if command else [sys.executable, "-m", "pytest", "backend", "-q", "-x", "--asyncio-mode=auto"]
@@ -33,7 +35,10 @@ class Verifier:
     def verify(self, before: ScanReport, targeted: set[str], touched_files: set[str], worktree: Path,
                test_command: str | None = None, with_tests: bool = False) -> VerificationResult:
         after = self.rescan(worktree)
-        before_ok = {t.tool for t in before.tools if t.status == "ok"}
+        # GitHub imports may include a `sandbox` behavior report, which measures
+        # submitted program execution rather than source-code findings. It cannot
+        # be rerun against a source safe-copy and must not block code-fix checks.
+        before_ok = {t.tool for t in before.tools if t.status == "ok" and t.tool in CODE_SCANNERS}
         after_status = {t.tool: t.status for t in after.tools}
         lost = sorted(t for t in before_ok if after_status.get(t) != "ok")
         if lost:

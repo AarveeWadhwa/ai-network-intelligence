@@ -27,6 +27,20 @@ The report pipeline still creates a PDF and graphs without an API key, using a c
 uvicorn app.main:app --reload
 ```
 
+For accurate macOS network and per-application measurements while using the Vite development site, run the monitor natively on macOS at port 8002:
+
+```bash
+uvicorn app.main:app --reload --port 8002
+```
+
+Run the DevSecOps assistant for the Vite development site from the `backend` directory on port 8003:
+
+```bash
+uvicorn app.agent.main:app --reload --reload-dir app --host 127.0.0.1 --port 8003
+```
+
+The Vite development proxy uses port 8002 by default. This lets the monitor read host interface counters and `nettop` process data. The Docker monitor runs inside a Linux container and cannot collect those macOS-only measurements. The production Docker stack continues to use port 8000.
+
 Allow a few minutes for useful historical data to accumulate. Monitoring data is stored in `data/network_intelligence.db` (inside the `backend` directory).
 
 ## Endpoints

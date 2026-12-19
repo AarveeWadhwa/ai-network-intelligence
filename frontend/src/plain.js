@@ -212,15 +212,32 @@ export function journey(data, approvals) {
   return { steps, current: current === -1 ? steps.length : current, latest };
 }
 
+export function isHistoricalMainCheck(data) {
+  const ci = data?.ci;
+  const oldMainPush = ci?.branch === "main" && ["push", "schedule"].includes(ci.event)
+    && ci.sha && ci.latest_main_sha && ci.sha !== ci.latest_main_sha;
+  const oldPullRequestBase = ci?.event === "pull_request"
+    && (ci.base_branch || "main") === "main"
+    && (ci.base_sha || ci.latest_main_sha) && ci.latest_main_sha
+    && (ci.base_sha || ci.latest_main_sha) !== ci.latest_main_sha;
+  return Boolean(oldMainPush || oldPullRequestBase);
+}
+
 export function nextStep(data, approvals) {
   const total = data?.summary?.total || 0;
   const { latest } = journey(data, approvals);
   const v = data?.verification;
   if (!data?.run_id) return { id: "first", title: "Run your first check", body: "The assistant will scan your project for security problems and explain each one in plain language. Nothing in your code changes.", button: "Check my project", action: "run", mode: "observe" };
   if (total === 0) return { id: "clean", title: "Nothing to do right now", body: "The last check found no problems. Run it again after you change your code.", button: "Check again", action: "run", mode: "observe" };
+  if (isHistoricalMainCheck(data)) return { id: "historical-ci", title: "This check is based on older main code", body: "Main has advanced since this check was created. Re-run the GitHub check against current main before requesting fixes.", button: "Open GitHub checks", action: "go", to: "github" };
+  if (data?.ci && data.autonomy === "observe" && !data.proposals?.length) return { id: "suggest-ci", title: "Review the findings before asking for fixes", body: "The GitHub check has been analysed. When you are ready, ask the assistant to suggest fixes for this exact checked commit.", button: "Suggest fixes", action: "run", mode: "propose" };
   if (v && v.status === "failed") return { id: "failed", title: "The fixes did not pass the re-check", body: "The assistant undid its changes to stay safe. The problems below need a person to look at them.", button: "See the problems", action: "go", to: "problems" };
   if (latest?.status === "pending") return { id: "approve", title: "Your approval is needed", body: "The fixes were tested on a safe copy and every one worked. Review what changed, then approve or decline.", button: "Review the fixes", action: "go", to: "fixes" };
-  if (latest?.status === "approved") return { id: "merge", title: "Approved. The last step is merging", body: "You approved the fixes. Merging puts them into your main code; it is switched off unless you enabled it on the server.", button: "See merge options", action: "go", to: "fixes" };
+  if (latest?.status === "approved") return data?.ci?.source_snapshot && !data?.pull_request?.url
+    ? { id: "approved-snapshot", title: "Your tested fixes are ready for a GitHub review", body: "The previous safe-copy run did not send a branch. Re-run it to publish the verified changes as a pull request.", button: "Create GitHub pull request", action: "run", mode: "remediate" }
+    : { id: "merge", title: "Approved. The last step is merging", body: "You approved the fixes. Merging puts them into your main code; it is switched off unless you enabled it on the server.", button: "See merge options", action: "go", to: "fixes" };
+  if (v?.status === "verified" && data?.ci?.source_snapshot && !data?.pull_request?.url)
+    return { id: "tested-snapshot", title: "The safe-copy test passed", body: "The fixes passed on the exact checked commit. Send them to GitHub as a pull request for review.", button: "Create GitHub pull request", action: "run", mode: "remediate" };
   if (latest?.status === "merged") return { id: "done", title: "The fixes are in your code", body: "Run a new check to confirm everything is clean.", button: "Check again", action: "run", mode: "observe" };
   const rem = data?.remediation;
   if (rem && !v && ["not_a_repo", "could_not_start", "nothing_applied"].includes(rem.status))
@@ -228,6 +245,7 @@ export function nextStep(data, approvals) {
   if (v?.status === "skipped") return { id: "unverified", title: "The fixes could not be re-checked", body: "They are saved on a safe copy, but the scanners could not confirm they work, so nobody can approve them yet. Run the test again.", button: "Test the fixes again", action: "run", mode: "remediate" };
   if (data.proposals?.length && !v) return { id: "test", title: "Test the fixes on a safe copy", body: "The assistant wrote fixes but has not tried them yet. It can apply them to a separate copy, re-scan, and prove they work.", button: "Test the fixes", action: "run", mode: "remediate" };
   if (v?.status === "partial") return { id: "partial", title: "Some fixes worked, some did not", body: "Look at what is left; a few problems need a person.", button: "See the fixes", action: "go", to: "fixes" };
+  if (data?.ci && !data.proposals?.length) return { id: "ci-manual", title: "Review the GitHub problems", body: "No safe automatic fixes were prepared for these findings. Open Problems to review why each one needs a person.", button: "See the problems", action: "go", to: "problems" };
   return { id: "suggest", title: "Let the assistant suggest fixes", body: "It can write a fix for most problems. This only shows you the suggestions; nothing changes.", button: "Suggest fixes", action: "run", mode: "propose" };
 }
 
@@ -242,6 +260,7 @@ export function headline(data, approvals) {
   const lead = `The last check found ${total} problem${total === 1 ? "" : "s"}, ${serious} of them serious.`;
   let sub;
   if (latest?.status === "merged") sub = "The fixes have been merged into your code.";
+  else if (latest?.status === "approved" && data?.ci?.source_snapshot && !data?.pull_request?.url) sub = `You approved ${v?.resolved?.length || 0} tested fixes in this app. Re-run the safe-copy step to send them as a GitHub pull request.`;
   else if (latest?.status === "approved") sub = `You approved the fixes for ${v?.resolved?.length || 0} problems. They are ready to merge.`;
   else if (v?.status === "verified" || v?.status === "partial") sub = `The assistant fixed ${v.resolved.length} on a safe copy and re-checked them. ${latest?.status === "pending" ? "They are waiting for your approval." : ""}`;
   else if (v?.status === "failed") sub = "The assistant tried to fix some, but the re-check failed, so it undid its changes.";
