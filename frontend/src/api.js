@@ -1,6 +1,6 @@
 // Thin API client. The agent token lives only in memory (never persisted) and is sent only on state-changing calls.
 // In the packaged build the agent service serves the dashboard itself (VITE_AGENT_BASE="") and proxies the monitor.
-const AGENT = import.meta.env.VITE_AGENT_BASE ?? "/agent-api";
+const AGENT = import.meta.env.VITE_AGENT_BASE ?? (import.meta.env.DEV ? "/agent-api" : "");
 const MONITOR = import.meta.env.VITE_MONITOR_BASE ?? "/monitor-api";
 let agentToken = "";
 export const setAgentToken = (t) => { agentToken = t; };

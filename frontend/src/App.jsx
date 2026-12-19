@@ -85,7 +85,7 @@ export default function App() {
         {status?.run_in_progress && <div className="working" role="status"><span className="bar" />The assistant is working. This usually takes about a minute, and this page will update by itself.</div>}
         {offline && loaded && page !== "network" ? (
           <Notice tone="bad">
-            <strong>Can't reach the assistant.</strong> Start it from the <code>backend</code> folder with <code>uvicorn app.agent.main:app --host 127.0.0.1 --port 8003</code>, then this page will reconnect on its own.
+            <strong>Can't reach the assistant.</strong> Refresh the page. If you are running locally, start the backend from the <code>backend</code> folder with <code>uvicorn app.agent.main:app --host 127.0.0.1 --port 8001</code>. For a hosted site, check the service health and deployment logs.
           </Notice>) : null}
         {!loaded ? <p className="muted pad">Loading…</p> : (
           <>
