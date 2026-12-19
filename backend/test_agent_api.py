@@ -36,5 +36,9 @@ def test_read_endpoints_and_scan_dir_traversal_blocked(tmp_path):
 
 def test_unknown_approval_rejected(tmp_path):
     c = _client(tmp_path, token="tok")
-    r = c.post("/api/approvals/APR-none/decision", json={"decision": "approve", "approver": "alice"}, headers={"X-Agent-Token": "tok"})
+    r = c.post(
+        "/api/approvals/APR-none/decision",
+        json={"decision": "approve", "approver": "alice", "run_id": "run-test-unknown"},
+        headers={"X-Agent-Token": "tok"},
+    )
     assert r.status_code == 409

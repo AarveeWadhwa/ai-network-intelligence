@@ -29,29 +29,29 @@ RUN pip install --upgrade pip \
 # Verify release archives against pinned SHA-256 values before installing. The
 # values below cover Render's amd64 and arm64 builders.
 RUN set -eux; \
-        case "${TARGETARCH:-amd64}" in \
-            amd64) \
-                gitleaks_arch=linux_x64; \
-                gitleaks_sha=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb; \
-                trivy_arch=Linux-64bit; \
-                trivy_sha=c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6 ;; \
-            arm64) \
-                gitleaks_arch=linux_arm64; \
-                gitleaks_sha=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080; \
-                trivy_arch=Linux-ARM64; \
-                trivy_sha=fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595 ;; \
-            *) echo "Unsupported scanner architecture: ${TARGETARCH}" >&2; exit 1 ;; \
-        esac; \
-        gitleaks_archive="gitleaks_${GITLEAKS_VERSION}_${gitleaks_arch}.tar.gz"; \
-        trivy_archive="trivy_${TRIVY_VERSION}_${trivy_arch}.tar.gz"; \
-        curl --retry 3 --retry-all-errors -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${gitleaks_archive}" -o /tmp/gitleaks.tar.gz; \
-        echo "${gitleaks_sha}  /tmp/gitleaks.tar.gz" | sha256sum -c -; \
-        tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks; \
-        curl --retry 3 --retry-all-errors -fsSL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${trivy_archive}" -o /tmp/trivy.tar.gz; \
-        echo "${trivy_sha}  /tmp/trivy.tar.gz" | sha256sum -c -; \
-        tar -xzf /tmp/trivy.tar.gz -C /usr/local/bin trivy; \
-        rm -f /tmp/gitleaks.tar.gz /tmp/trivy.tar.gz; \
-        gitleaks version; trivy --version
+    case "${TARGETARCH:-amd64}" in \
+    amd64) \
+    gitleaks_arch=linux_x64; \
+    gitleaks_sha=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb; \
+    trivy_arch=Linux-64bit; \
+    trivy_sha=c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6 ;; \
+    arm64) \
+    gitleaks_arch=linux_arm64; \
+    gitleaks_sha=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080; \
+    trivy_arch=Linux-ARM64; \
+    trivy_sha=fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595 ;; \
+    *) echo "Unsupported scanner architecture: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    gitleaks_archive="gitleaks_${GITLEAKS_VERSION}_${gitleaks_arch}.tar.gz"; \
+    trivy_archive="trivy_${TRIVY_VERSION}_${trivy_arch}.tar.gz"; \
+    curl --retry 3 --retry-all-errors -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${gitleaks_archive}" -o /tmp/gitleaks.tar.gz; \
+    echo "${gitleaks_sha}  /tmp/gitleaks.tar.gz" | sha256sum -c -; \
+    tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks; \
+    curl --retry 3 --retry-all-errors -fsSL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${trivy_archive}" -o /tmp/trivy.tar.gz; \
+    echo "${trivy_sha}  /tmp/trivy.tar.gz" | sha256sum -c -; \
+    tar -xzf /tmp/trivy.tar.gz -C /usr/local/bin trivy; \
+    rm -f /tmp/gitleaks.tar.gz /tmp/trivy.tar.gz; \
+    gitleaks version; trivy --version
 
 COPY backend/app ./app
 COPY scripts/run_hosted.py ./scripts/run_hosted.py

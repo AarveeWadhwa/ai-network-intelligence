@@ -159,8 +159,10 @@ def test_api_programs_trends_jobs_proxy_and_headers(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     from app.agent import api
     from app.agent.main import app
+    import app.agent.main as agent_main
     from app.agent.orchestrator import AgentOrchestrator
     monkeypatch.delenv("AGENT_ALLOW_PROGRAM_UPLOAD", raising=False)
+    monkeypatch.setattr(agent_main, "MONITOR_URL", "http://127.0.0.1:1")
     s = AgentSettings(repo_root=tmp_path, data_dir=tmp_path / "d", api_token="tok", github_token="", github_repository="", gemini_api_key="")
     api._state["orchestrator"] = AgentOrchestrator(s, AgentMemory(s.data_dir))
     api._state["programs"] = None
