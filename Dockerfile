@@ -7,6 +7,7 @@ RUN npm run build
 
 FROM golang:1.25.7-alpine AS gitleaks-build
 ARG GITLEAKS_VERSION=8.30.1
+RUN apk add --no-cache git
 RUN CGO_ENABLED=0 go install -ldflags="-s -w" "github.com/gitleaks/gitleaks/v2@v${GITLEAKS_VERSION}"
 
 # Backend image: network-monitoring API and DevSecOps agent service.
