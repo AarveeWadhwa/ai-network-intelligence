@@ -87,7 +87,7 @@ jobs:
             --title "Network Intelligence $GITHUB_REF_NAME" --generate-notes
 
       - name: Keep Package As Workflow Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: network-intelligence-package
           path: |
