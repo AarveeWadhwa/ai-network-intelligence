@@ -74,7 +74,7 @@ jobs:
           echo "PACKAGE=dist-package/$name.zip" >> "$GITHUB_ENV"
 
       - name: Attest Build Provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: ${{ env.PACKAGE }}
 
