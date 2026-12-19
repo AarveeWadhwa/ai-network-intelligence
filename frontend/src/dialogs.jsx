@@ -37,7 +37,7 @@ export function RunDialog({ initial = "observe", token, setToken, data, onClose,
       {!token && (
         <label className="field">Access key
           <input type="password" autoComplete="off" value={token} onChange={(e) => { setToken(e.target.value); }} placeholder="Paste your access key" />
-          <span className="hint">Needed to start anything. It is the AGENT_API_TOKEN value you set in backend/.env.</span>
+          <span className="hint">Needed to start checks and approve fixes. It is the AGENT_API_TOKEN value configured on the server (Render: service Environment; local: backend/.env).</span>
         </label>)}
       {error && <Notice tone="bad">{error}</Notice>}
     </Dialog>
@@ -55,10 +55,10 @@ export function SettingsDialog({ token, setToken, status, onClose }) {
       <h3 className="small-h">What is connected</h3>
       <ul className="status-list">
         <li><span className={`dot ${status?.llm?.configured ? "ok" : "warn"}`} />
-          {status?.llm?.configured ? `AI assistant: Gemini (${status.llm.model}) is connected.` : "AI assistant: not connected. Explanations use built-in guidance instead. Add GEMINI_API_KEY to backend/.env to turn the AI on."}</li>
+          {status?.llm?.configured ? `AI assistant: Gemini (${status.llm.model}) is connected.` : "AI assistant: not connected. Explanations use built-in guidance instead. Configure GEMINI_API_KEY on the server (Render: service Environment; local: backend/.env) to enable Gemini."}</li>
         {Object.entries(scanners).map(([name, ok]) => (
           <li key={name}><span className={`dot ${ok ? "ok" : "warn"}`} />{ok ? `${name} is installed.` : `${name} is not installed on the server, so its checks are skipped.`}</li>))}
-        <li><span className={`dot ${status?.push_enabled ? "ok" : "off"}`} />{status?.push_enabled ? "Review requests are sent to GitHub." : "Review requests stay on this computer (GitHub sending is switched off)."}</li>
+        <li><span className={`dot ${status?.push_enabled ? "ok" : "off"}`} />{status?.push_enabled ? "Review requests are sent to GitHub." : "Review requests are not sent to GitHub (GitHub sending is switched off)."}</li>
         <li><span className={`dot ${status?.merge_enabled ? "ok" : "off"}`} />{status?.merge_enabled ? "Approved fixes can be merged from here." : "Merging from here is switched off. A person merges on GitHub."}</li>
       </ul>
     </Dialog>
