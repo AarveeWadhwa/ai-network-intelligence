@@ -179,3 +179,4 @@ class RunOptions(BaseModel):
     max_fixes: int = 50
     trigger: str = "api"
     ci: dict | None = None                    # set only by the server when results come from GitHub Actions
+    source_root: str | None = None             # server-selected exact source snapshot for a GitHub check

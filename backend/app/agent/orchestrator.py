@@ -50,9 +50,10 @@ class AgentOrchestrator:
     # ----------------------------------------------------------------- run
     def run(self, options: RunOptions, run_id: str | None = None) -> dict[str, Any]:
         run_id = run_id or f"run-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:4]}"
-        root = self.settings.repo_root
+        root = Path(options.source_root).resolve() if options.source_root else self.settings.repo_root
         mem = self.memory
-        mem.start_run(run_id, options.autonomy, options.trigger, git_commit(root))
+        mem.start_run(run_id, options.autonomy, options.trigger,
+                      (options.ci or {}).get("sha") or git_commit(root))
         steps: list[dict[str, Any]] = []
         timings: dict[str, float] = {}
 
@@ -67,6 +68,9 @@ class AgentOrchestrator:
             t = time.perf_counter()
             if options.scan_dir:
                 report = normalize_directory(Path(options.scan_dir), root)
+                if options.ci and options.source_root:
+                    report.commit = options.ci.get("sha") or report.commit
+                    report.target = str(root)
                 act("ingest_scan_results", options.scan_dir, "ok", findings=len(report.findings))
             elif options.run_scanners:
                 report = self.scan(root, self.settings.data_dir / "scans" / run_id)
@@ -119,8 +123,9 @@ class AgentOrchestrator:
                 "engine": analysis["engine"], "summary": analysis["summary"], "plan": analysis["plan"],
                 "proposals": [], "skipped": [], "verification": None, "pull_request": None, "approval": None,
                 "excluded": excluded, "remediation": {"status": "not_requested", "notes": []},
-                "ci": ({**options.ci, "local_commit": report.commit or git_commit(root),
-                        "matches_local": bool(options.ci.get("sha") and options.ci.get("sha") == (report.commit or git_commit(root)))}
+                "ci": ({**options.ci, "local_commit": git_commit(self.settings.repo_root),
+                        "matches_local": bool(options.ci.get("sha") and options.ci.get("sha") == git_commit(self.settings.repo_root)),
+                        "source_snapshot": bool(options.source_root)}
                        if options.ci else None),
             })
 
@@ -128,8 +133,26 @@ class AgentOrchestrator:
             proposals = []
             if options.autonomy in {"propose", "remediate"}:
                 candidates: list[Finding] = []
+                changed_files = None
+                if options.ci and options.ci.get("event") in {"pull_request", "push"}:
+                    changed_files = {str(p).replace("\\", "/").removeprefix("./") for p in options.ci.get("changed_files", [])}
+
+                def is_in_checked_change(finding: Finding) -> bool:
+                    if changed_files is None:
+                        return True
+                    path = str(finding.file or "").replace("\\", "/")
+                    if path.startswith("/"):
+                        repo_name = self.settings.repo_root.name
+                        marker = f"/{repo_name}/"
+                        if marker not in path:
+                            return False
+                        path = path.rsplit(marker, 1)[-1]
+                    return path.removeprefix("./") in changed_files
+
                 for fid in analysis["plan"]["order"]:
                     f = by_id[fid]
+                    if not is_in_checked_change(f):
+                        continue
                     failures = self.memory.failed_attempts(f.fingerprint)
                     if failures >= self.settings.max_fix_attempts:
                         escalations.append({"finding_id": fid, "reason": f"{failures} earlier automatic fix attempt(s) failed verification; escalated to a human"})
@@ -161,7 +184,7 @@ class AgentOrchestrator:
             if options.autonomy == "propose" and proposals:
                 payload["remediation"] = {"status": "not_requested", "notes": []}
             if options.autonomy == "remediate" and proposals:
-                self._remediate(run_id, options, report, proposals, by_id, analysis, escalations, payload, act, timings)
+                self._remediate(run_id, options, report, proposals, by_id, analysis, escalations, payload, act, timings, root)
 
             seen_h: set[tuple[str, str]] = set()
             payload["human_actions"] = []
@@ -192,15 +215,26 @@ class AgentOrchestrator:
             raise
 
     # ----------------------------------------------------------- remediate
-    def _remediate(self, run_id, options, report, proposals, by_id, analysis, escalations, payload, act, timings) -> None:
+    def _remediate(self, run_id, options, report, proposals, by_id, analysis, escalations, payload, act, timings, root: Path) -> None:
         rem = payload["remediation"] = {"status": "started", "notes": [], "branch": None}
-        git = GitOps(self.settings, self.settings.repo_root)
+        git_root = self.settings.repo_root if options.source_root else root
+        git = GitOps(self.settings, git_root)
         if not git.is_repo():
             rem.update(status="not_a_repo", notes=["This folder is not a git repository, so there is nowhere to make a safe copy. Run `git init` and make a first commit, then try again."])
             act("create_branch", "", "skipped", reason=rem["notes"][0])
             return
+        base_sha = None
+        if options.source_root and options.ci:
+            base_sha = options.ci.get("sha")
+            try:
+                git.fetch_commit(base_sha)
+                act("fetch_checked_commit", base_sha[:8], "ok")
+            except GitError as error:
+                rem.update(status="could_not_start", notes=[f"The checked GitHub commit could not be fetched for a mergeable branch: {error}."])
+                act("fetch_checked_commit", str(base_sha or "")[:8], "error", error=str(error))
+                return
         try:
-            wt = git.create_worktree(run_id)
+            wt = git.create_worktree(run_id, base_sha)
         except GitError as error:
             rem.update(status="could_not_start", notes=[f"The safe copy could not be created: {error}. Make sure the project has at least one git commit."])
             act("create_branch", "", "error", error=str(error))
@@ -226,8 +260,8 @@ class AgentOrchestrator:
             for p in applied:
                 if Path(p.file).name == "package.json":
                     lock_rel = Path(p.file).parent / "package-lock.json"
-                    if (self.settings.repo_root / lock_rel).is_file() and not (wt.path / lock_rel).exists():
-                        (wt.path / lock_rel).write_bytes((self.settings.repo_root / lock_rel).read_bytes())      # uncommitted lock file
+                    if (root / lock_rel).is_file() and not (wt.path / lock_rel).exists():
+                        (wt.path / lock_rel).write_bytes((root / lock_rel).read_bytes())      # uncommitted lock file
                         rem["notes"].append(f"{lock_rel.as_posix()} is not committed to git yet, so it was copied into the safe copy.")
                     ok, message = refresh_npm_lock(wt.path / Path(p.file).parent)
                     act("refresh_lockfile", p.file, "ok" if ok else "error", detail=message)
@@ -261,6 +295,29 @@ class AgentOrchestrator:
                 (pr_dir / f"{run_id}.md").write_text(body, encoding="utf-8")
                 prefix = {"partial": "PARTIAL ", "skipped": "UNVERIFIED "}.get(verification.status, "")
                 title = f"[{prefix}AI security fix] {len(fixed_ids)} finding(s) remediated"
+                expected_base = None
+                base_branch = self.settings.base_branch
+                if options.ci and options.ci.get("event") == "push" and options.ci.get("branch") == base_branch:
+                    expected_base = options.ci.get("sha")
+                elif options.ci and options.ci.get("event") == "pull_request" and options.ci.get("base_branch") == base_branch:
+                    expected_base = options.ci.get("base_sha")
+                if options.create_pr and git.remote_enabled and expected_base:
+                    try:
+                        current_base = git.branch_sha(base_branch)
+                        stale_reason = None if current_base == expected_base else (
+                            f"Main moved from {expected_base[:7]} to {(current_base or 'unknown')[:7]} while fixes were being tested. "
+                            "Re-import the current check and test again."
+                        )
+                    except GitError as error:
+                        stale_reason = f"Could not confirm the current main commit before opening a pull request: {error}."
+                    if stale_reason:
+                        rem.update(status="stale_check")
+                        rem["notes"].append(stale_reason)
+                        payload["pull_request"] = {"branch": wt.branch, "url": None, "title": title, "dry_run": True,
+                                                   "body_file": str(pr_dir / f"{run_id}.md")}
+                        payload["approval"] = None
+                        act("create_pull_request", wt.branch, "skipped", reason=stale_reason)
+                        return
                 if options.create_pr and git.remote_enabled:
                     try:
                         git.push(wt)
@@ -279,9 +336,14 @@ class AgentOrchestrator:
                                            "body_file": str(pr_dir / f"{run_id}.md")}
                 if verification.status == "verified":
                     rem["status"] = "tested"
-                    rec = self.gate.request(run_id, "merge", pr_url, wt.branch, verification.status)
-                    payload["approval"] = rec.model_dump(mode="json")
-                    act("await_human_approval", rec.approval_id, "pending")
+                    if options.source_root and not pr_url:
+                        rem["notes"].append("This GitHub source snapshot was tested locally. No branch was pushed, so there is no GitHub pull request to approve or merge.")
+                        payload["approval"] = None
+                        act("await_human_approval", wt.branch, "skipped", reason="source snapshot was not pushed to GitHub")
+                    else:
+                        rec = self.gate.request(run_id, "merge", pr_url, wt.branch, verification.status)
+                        payload["approval"] = rec.model_dump(mode="json")
+                        act("await_human_approval", rec.approval_id, "pending")
                 elif verification.status == "partial":
                     rem["status"] = "tested_partially"
                     rem["notes"].append(verification.detail + ".")

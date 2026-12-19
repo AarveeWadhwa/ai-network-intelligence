@@ -85,7 +85,7 @@ export default function App() {
         {status?.run_in_progress && <div className="working" role="status"><span className="bar" />The assistant is working. This usually takes about a minute, and this page will update by itself.</div>}
         {offline && loaded && page !== "network" ? (
           <Notice tone="bad">
-            <strong>Can't reach the assistant.</strong> Start it from the <code>backend</code> folder with <code>uvicorn app.agent.main:app --port 8001</code>, then this page will reconnect on its own.
+            <strong>Can't reach the assistant.</strong> Start it from the <code>backend</code> folder with <code>uvicorn app.agent.main:app --host 127.0.0.1 --port 8003</code>, then this page will reconnect on its own.
           </Notice>) : null}
         {!loaded ? <p className="muted pad">Loading…</p> : (
           <>
@@ -101,7 +101,7 @@ export default function App() {
           </>)}
       </main>
 
-      {dialog?.type === "run" && <RunDialog initial={dialog.mode} token={token} setToken={setToken} onClose={() => setDialog(null)} onStarted={() => { setDialog(null); reload(); go("home"); }} />}
+      {dialog?.type === "run" && <RunDialog initial={dialog.mode} token={token} setToken={setToken} data={data} onClose={() => setDialog(null)} onStarted={() => { setDialog(null); reload(); go("home"); }} />}
       {dialog?.type === "settings" && <SettingsDialog token={token} setToken={setToken} status={status} onClose={() => setDialog(null)} />}
     </div>
   );

@@ -258,6 +258,24 @@ def fix_shell_injection(block: str, f: Finding, source: str) -> FixResult | None
                      followups=["Validate/allow-list the user-controlled argument; removing the shell prevents injection but not argument injection."])
 
 
+def fix_nested_subprocess_argv(block: str, f: Finding, source: str) -> FixResult | None:
+    """Unwrap a mistakenly nested argv list such as Popen([cmd]) when cmd is already a list."""
+    found = _call_on_line(block, lambda c: isinstance(c.func, ast.Attribute)
+                          and isinstance(c.func.value, ast.Name) and c.func.value.id == "subprocess"
+                          and c.func.attr in {"Popen", "run", "call", "check_call", "check_output"})
+    if not found:
+        return None
+    node, indent, text = found
+    if not node.args or not isinstance(node.args[0], ast.List) or len(node.args[0].elts) != 1:
+        return None
+    inner = node.args[0].elts[0]
+    if not isinstance(inner, ast.Name) or inner.id.lower() not in {"cmd", "command", "argv", "docker"}:
+        return None
+    arg = node.args[0]
+    patched = text[:arg.col_offset] + ast.unparse(inner) + text[arg.end_col_offset:]
+    return FixResult(indent + patched, note=f"Unwrapped nested subprocess argument list ({inner.id} is already argv)")
+
+
 def fix_hardcoded_secret(block: str, f: Finding, source: str) -> FixResult | None:
     m = re.match(r"^(\s*)([A-Za-z_]\w*)\s*=\s*(['\"]).+\3\s*$", block)
     if not m:
@@ -277,6 +295,7 @@ FIXERS: list[tuple[tuple[str, ...], Callable[[str, Finding, str], FixResult | No
     (("debug-mode", "debug-enabled", "flask-debug"), fix_debug_true),
     (("eval-dynamic", "eval-injection", "exec-detected"), fix_eval),
     (("sql-injection", "sqlalchemy-execute-raw", "formatted-sql"), fix_sql_injection),
+    (("dangerous-subprocess-use-tainted-env-args",), fix_nested_subprocess_argv),
     (("subprocess-shell-true", "os-system", "dangerous-system-call", "dangerous-subprocess"), fix_shell_injection),
 ]
 

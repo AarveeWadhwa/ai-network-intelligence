@@ -1,8 +1,8 @@
 import React from "react";
 import { Disclosure } from "../ui.jsx";
-import { SEVERITY, SEVERITY_ORDER, describeFinding, headline, journey, nextStep, plainReason, policySentences } from "../plain.js";
+import { SEVERITY, SEVERITY_ORDER, describeFinding, headline, isHistoricalMainCheck, journey, nextStep, plainReason, policySentences } from "../plain.js";
 
-export default function Home({ data, approvals, go, openRun, setFilter }) {
+export default function Home({ data, approvals, status, go, openRun, setFilter }) {
   const head = headline(data, approvals);
   const step = nextStep(data, approvals);
   const { steps, current } = journey(data, approvals);
@@ -26,7 +26,7 @@ export default function Home({ data, approvals, go, openRun, setFilter }) {
           <h2 id="next-h">{step.title}</h2>
           <p>{step.body}</p>
         </div>
-        <button className="btn primary big" onClick={act}>{step.button}</button>
+        <button className="btn primary big" disabled={status?.run_in_progress} onClick={act}>{status?.run_in_progress ? "Analysis in progress…" : step.button}</button>
       </section>
 
       <ol className="journey" aria-label="Progress">
@@ -39,7 +39,11 @@ export default function Home({ data, approvals, go, openRun, setFilter }) {
 
       {data?.ci && (
         <p className="muted small">These results come from a GitHub check of commit {String(data.ci.sha || "").slice(0, 7)} on {data.ci.branch}.
-          {data.ci.matches_local === false && " Your local code is at a different commit, so suggested fixes are based on your local files."}</p>)}
+          {data.ci.source_snapshot
+            ? " Fix suggestions and safe-copy tests use the exact checked commit; they do not change your local files. A passing test can be sent to GitHub as a pull request for review."
+            : data.ci.matches_local === false && " Your local code is at a different commit, so suggested fixes are based on your local files."}</p>)}
+
+      {isHistoricalMainCheck(data) && <p className="muted small">This check is based on older main code. Its findings remain in history, but fixes must be based on a check run against current main.</p>}
 
       {(data?.excluded?.policy_paths > 0 || data?.excluded?.git_ignored > 0) && (
         <p className="muted small">Left out of this list: {data.excluded.policy_paths > 0 ? `${data.excluded.policy_paths} in intentionally vulnerable test code (set in security-policy.json)` : ""}

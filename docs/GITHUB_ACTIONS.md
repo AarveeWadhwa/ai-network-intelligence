@@ -8,7 +8,7 @@ flowchart LR
     subgraph GHA["GitHub Actions: AI DevSecOps Agent Pipeline"]
         S[Scan: Semgrep, Gitleaks, Trivy] --> G[Security gate]
         P[Program sandbox: runs submissions/ in Docker] --> G2[Behavior gate]
-        C[Container scan] 
+        C[Container scan]
         Z[OWASP ZAP live test]
         A[AI analysis, read-only]
     end
@@ -31,8 +31,8 @@ your computer is exposed to the internet.
 3. **Make the checks mandatory** (this is what companies do): Settings, Branches, add a rule for `main`:
    require a pull request, require 1 approval, and require these status checks: `Tests`, `Scan, Normalize and Gate`,
    `Program Behavior Sandbox`, `Container Image Scan`. A failing scan now blocks the merge. Also enable
-   *Settings, Code security*: secret scanning with push protection, and Dependabot alerts (`.github/dependabot.yml` is included).
-4. **Let the dashboard read the results.** Create a *fine-grained personal access token*, repository access: **only this
+   _Settings, Code security_: secret scanning with push protection, and Dependabot alerts (`.github/dependabot.yml` is included).
+4. **Let the dashboard read the results.** Create a _fine-grained personal access token_, repository access: **only this
    repository**, permission: **Actions: Read-only** (nothing else). Add to `backend/.env`:
    ```
    GITHUB_TOKEN=your-token
@@ -61,12 +61,12 @@ read-only token and no secrets. Hosted runners are throw-away machines.
 
 ## Troubleshooting
 
-| What you see | Cause and fix |
-|---|---|
-| "GitHub is not connected" | `GITHUB_TOKEN` or `GITHUB_REPOSITORY` missing in `backend/.env`; restart the assistant |
-| "token is invalid or expired" | Create a new token; fine-grained tokens expire |
-| "not allowed to read Actions" | The token needs Actions: Read-only on this repository |
-| "could not find the repository or workflow" | Repository name is wrong, or `agent-security.yml` is not on GitHub yet |
-| "no scan results to import" | The run's artifacts expired (90 days) or the scan step failed before uploading |
-| Program Behavior Sandbox shows "nothing to analyse" | `submissions/` has no program folders |
-| Gate fails with "Required scanner did not produce a valid result" | A scan step crashed; open the stage on the GitHub page and read the failing step |
+| What you see                                                      | Cause and fix                                                                          |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| "GitHub is not connected"                                         | `GITHUB_TOKEN` or `GITHUB_REPOSITORY` missing in `backend/.env`; restart the assistant |
+| "token is invalid or expired"                                     | Create a new token; fine-grained tokens expire                                         |
+| "not allowed to read Actions"                                     | The token needs Actions: Read-only on this repository                                  |
+| "could not find the repository or workflow"                       | Repository name is wrong, or `agent-security.yml` is not on GitHub yet                 |
+| "no scan results to import"                                       | The run's artifacts expired (90 days) or the scan step failed before uploading         |
+| Program Behavior Sandbox shows "nothing to analyse"               | `submissions/` has no program folders                                                  |
+| Gate fails with "Required scanner did not produce a valid result" | A scan step crashed; open the stage on the GitHub page and read the failing step       |

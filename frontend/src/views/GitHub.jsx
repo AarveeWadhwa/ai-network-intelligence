@@ -41,6 +41,9 @@ export default function GitHub({ go, reload }) {
   const [jobs, setJobs] = useState(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
+  const latestMainSha = status?.latest_main_sha || status?.runs?.find((r) => r.branch === "main" && r.event === "push")?.sha;
+  const latestMainRun = status?.runs?.filter((r) => r.branch === "main" && r.event === "push" && r.sha === latestMainSha)
+    .sort((a, b) => Date.parse(b.created_at || "") - Date.parse(a.created_at || ""))[0];
 
   const load = useCallback(() => agent.ciStatus().then((s) => { setStatus(s); setSelected((cur) => cur || s.runs?.[0]?.id || null); }).catch((e) => setStatus({ error: e.message, runs: [] })), []);
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [load]);
@@ -52,13 +55,13 @@ export default function GitHub({ go, reload }) {
 
   const analyse = async (runId) => {
     setBusy(true); setMessage(null);
-    try { await agent.ciImport({ run_id: runId || null, autonomy: "propose" }); await reload(); go("home"); }
+    try { await agent.ciImport({ run_id: runId || null, autonomy: "observe" }); await reload(); go("home"); }
     catch (e) { setMessage({ tone: "bad", text: e.message }); } finally { setBusy(false); }
   };
 
   return (
     <div className="page">
-      <header className="page-head"><h1>GitHub</h1><p>Every push and pull request is checked automatically on GitHub. Bring the latest results here to see them explained, charted and turned into fixes.</p></header>
+      <header className="page-head"><h1>GitHub</h1><p>Every push and pull request is checked automatically on GitHub. Bring the results here to review them; you choose when to ask for fix suggestions.</p></header>
 
       {!status ? <p className="muted pad">Connecting…</p> : !status.configured ? (
         <section className="setup" aria-labelledby="set-h">
@@ -66,7 +69,7 @@ export default function GitHub({ go, reload }) {
           <p>GitHub runs the checks; this assistant reads the results. It needs read-only access to your repository's check results.</p>
           <ol className="plain-list">
             <li>Push this project to a GitHub repository. The checks start by themselves.</li>
-            <li>On GitHub open Settings, Developer settings, Fine-grained tokens. Create a token for <strong>only this repository</strong> with one permission: <strong>Actions: Read-only</strong>.</li>
+            <li>On GitHub open Settings, Developer settings, Fine-grained tokens. Create a token for <strong>only this repository</strong> with <strong>Actions: Read-only</strong> and <strong>Contents: Read and write</strong>. Add <strong>Pull requests: Read and write</strong> to let the assistant publish a tested branch and open a review request.</li>
             <li>Add these two lines to <code>backend/.env</code> and restart the assistant:
               <pre className="code">{`GITHUB_TOKEN=your-token-here\nGITHUB_REPOSITORY=your-account/your-repository`}</pre></li>
           </ol>
@@ -78,8 +81,11 @@ export default function GitHub({ go, reload }) {
           <section aria-labelledby="runs-h">
             <div className="section-head">
               <div><h2 id="runs-h">Automatic checks</h2><p className="muted">{status.repository}</p></div>
-              <button className="btn primary" disabled={busy || !status.runs?.some((r) => r.status === "completed")} onClick={() => analyse(null)}>{busy ? "Importing…" : "Analyse the latest check"}</button>
+              <button className="btn primary" disabled={busy || latestMainRun?.status !== "completed"} onClick={() => analyse(latestMainRun.id)}>{busy ? "Importing…" : "Analyse the latest main check"}</button>
             </div>
+            {latestMainRun?.status === "completed"
+              ? <p className="muted small">This will analyse “{latestMainRun.title || "Check"}” on main, commit {(latestMainRun.sha || "").slice(0, 7)}.</p>
+              : <p className="muted small">Waiting for the Agent Pipeline check for the current main commit {(latestMainSha || "").slice(0, 7)} to finish. You can still analyse another check from its row.</p>}
             {message && <Notice tone={message.tone}>{message.text}</Notice>}
             {status.runs.length === 0 ? <Empty title="No checks have run yet">Push a commit to GitHub. The workflow “AI DevSecOps Agent Pipeline” starts automatically.</Empty> : (
               <ul className="rows">
@@ -90,6 +96,8 @@ export default function GitHub({ go, reload }) {
                       <div className={`row run-row ${selected === r.id ? "picked" : ""}`}>
                         <button className="row-main-btn" onClick={() => setSelected(r.id)}>
                           <Tag tone={w.tone}>{w.word}</Tag>
+                          {r.branch === "main" && ["push", "schedule"].includes(r.event) && latestMainSha && r.sha !== latestMainSha && <Tag tone="warn">Older main commit</Tag>}
+                          {r.event === "pull_request" && r.pull_requests?.some((p) => p.base_branch === "main" && p.base_sha !== latestMainSha) && <Tag tone="warn">PR based on older main</Tag>}
                           <span className="row-main"><strong>{r.title || "Check"}</strong><span className="muted">{r.event === "pull_request" ? "Pull request" : "Push"} on {r.branch}, commit {(r.sha || "").slice(0, 7)}, {formatWhen(r.created_at)}</span></span>
                         </button>
                         <button className="btn ghost" disabled={busy || r.status !== "completed"} onClick={() => analyse(r.id)}>Analyse</button>

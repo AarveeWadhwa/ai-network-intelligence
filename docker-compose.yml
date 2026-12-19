@@ -17,7 +17,6 @@ services:
     command: ["uvicorn", "app.agent.main:app", "--host", "0.0.0.0", "--port", "8001"]
     environment:
       PORT: "8001"
-      AGENT_API_TOKEN: "${AGENT_API_TOKEN:-}"          # required to enable state-changing endpoints
       AGENT_CORS_ORIGINS: "http://localhost:8080,http://localhost:5173"
     env_file: [{ path: backend/.env, required: false }]
     ports: ["8001:8001"]
