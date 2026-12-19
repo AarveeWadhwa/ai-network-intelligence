@@ -5,6 +5,10 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
+FROM golang:1.25.7-alpine AS gitleaks-build
+ARG GITLEAKS_VERSION=8.30.1
+RUN CGO_ENABLED=0 go install -ldflags="-s -w" "github.com/gitleaks/gitleaks/v2@v${GITLEAKS_VERSION}"
+
 # Backend image: network-monitoring API and DevSecOps agent service.
 FROM python:3.12-slim AS runtime
 
@@ -14,7 +18,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 # git is required by the agent for isolated remediation worktrees. Semgrep is
 # installed from requirements.txt; install pinned Gitleaks and Trivy binaries for local scans.
-ARG GITLEAKS_VERSION=8.30.1
 ARG TRIVY_VERSION=0.77.0
 ARG TARGETARCH
 RUN apt-get update \
@@ -31,33 +34,26 @@ RUN pip install --upgrade pip \
 RUN set -eux; \
     case "${TARGETARCH:-amd64}" in \
     amd64) \
-    gitleaks_arch=linux_x64; \
-    gitleaks_sha=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb; \
     trivy_arch=Linux-64bit; \
     trivy_sha=c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6 ;; \
     arm64) \
-    gitleaks_arch=linux_arm64; \
-    gitleaks_sha=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080; \
     trivy_arch=Linux-ARM64; \
     trivy_sha=fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595 ;; \
     *) echo "Unsupported scanner architecture: ${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
-    gitleaks_archive="gitleaks_${GITLEAKS_VERSION}_${gitleaks_arch}.tar.gz"; \
     trivy_archive="trivy_${TRIVY_VERSION}_${trivy_arch}.tar.gz"; \
-    curl --retry 3 --retry-all-errors -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${gitleaks_archive}" -o /tmp/gitleaks.tar.gz; \
-    echo "${gitleaks_sha}  /tmp/gitleaks.tar.gz" | sha256sum -c -; \
-    tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks; \
     curl --retry 3 --retry-all-errors -fsSL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${trivy_archive}" -o /tmp/trivy.tar.gz; \
     echo "${trivy_sha}  /tmp/trivy.tar.gz" | sha256sum -c -; \
     tar -xzf /tmp/trivy.tar.gz -C /usr/local/bin trivy; \
-    rm -f /tmp/gitleaks.tar.gz /tmp/trivy.tar.gz; \
-    gitleaks version; trivy --version
+    rm -f /tmp/trivy.tar.gz; \
+    trivy --version
 
 COPY backend/app ./app
 COPY scripts/run_hosted.py ./scripts/run_hosted.py
 COPY security-policy.json /srv/security-policy.json
 COPY docker/nettop-shim.sh /usr/local/bin/nettop
 COPY --from=frontend-build /frontend/dist /srv/frontend/dist
+COPY --from=gitleaks-build /go/bin/gitleaks /usr/local/bin/gitleaks
 
 # Run as an unprivileged user; data lives on a volume.
 RUN useradd --create-home --uid 10001 appuser \
