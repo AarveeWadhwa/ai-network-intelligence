@@ -13,6 +13,12 @@ AI Network Intelligence is a locally run dashboard for monitoring network activi
 
 Anomaly alerts are signals for investigation, not proof of malicious activity. Read [Security and limitations](#security-and-limitations) before using the assistant on important repositories.
 
+## Submission materials
+
+- [Project report](AI-Powered%20Network%20Intelligence%20and%20Autonomous%20DevSecOps%20Platform%20Project%20Report.pdf) — project overview and implementation details.
+- [Project demonstration video](AI_Network_Intelligence_Video_compressed-2.mp4) — walkthrough of the application.
+- [Example generated network report](network-report-2026-12-16-2.pdf) — sample PDF produced by the dashboard.
+
 ## Quick start: run on your computer
 
 ### Requirements
