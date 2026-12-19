@@ -30,7 +30,7 @@ This setup runs the dashboard, network monitor, and agent in one Docker web serv
 
 - Free web services may spin down after inactivity and take time to start on the next visit.
 - The container filesystem is ephemeral without a paid persistent disk. SQLite history, reports, and agent state can disappear after restarts, redeploys, or instance replacement.
-- CPU, memory, build time, and monthly usage are limited. The image installs security scanner tools, which increases build size/time; large scans may exceed free resources.
+- CPU, memory, build time, and monthly usage are limited. Gitleaks and Trivy are not bundled in the hosted image to keep its build lighter; the agent reports those local scanners as unavailable. GitHub Actions scans are separate and are unaffected.
 - The monitor runs in a Linux container. It cannot access a visitor's network adapters or macOS `nettop` process measurements.
 - Internet-facing agent endpoints should be treated as public attack surface. Keep generated credentials private, leave GitHub write/merge disabled, and only share the URL with intended demo users.
 - This project does not include user accounts or per-user authorization for dashboard data. Do not treat the dashboard token as a replacement for an identity/access-control system.
