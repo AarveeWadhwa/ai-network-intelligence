@@ -36,7 +36,8 @@ class StubOrchestrator(AgentOrchestrator):
 
 
 @pytest.fixture()
-def env(tmp_path):
+def env(tmp_path, monkeypatch):
+    monkeypatch.delenv("AGENT_ALLOW_MERGE", raising=False)
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "svc.py").write_text("import yaml\n\ndef load(s):\n    return yaml.load(s)\n")

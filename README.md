@@ -114,6 +114,14 @@ docker compose up --build
 
 Open [http://localhost:8080](http://localhost:8080). The monitor API is on port 8000 and the agent API is on port 8001. In a container, measurements reflect the container/VM environment and per-application attribution may be unavailable; use the native launcher for host-level laptop measurements.
 
+## Free hosted demo (Render)
+
+The repository includes a Render Blueprint at [render.yaml](render.yaml) for a single-container demo. To deploy it, push this repository to GitHub, sign in to Render, choose **New → Blueprint**, and select the repository. Review the generated `AGENT_API_TOKEN` secret and start the deployment. When the build completes, open the provided `onrender.com` address.
+
+This is a demo deployment, not a production hosting recommendation. Free-plan availability and limits can change; confirm the current terms in Render before deploying. Free web services may sleep when idle, and their local filesystem is not durable, so monitoring history and agent data may be lost after a restart or redeploy. Optional AI features require your own provider key and may incur provider charges. Do not put private repositories, sensitive data, or production secrets into a public demo.
+
+The hosted monitor observes the hosting container/server—not a visitor's computer. For your own laptop's network readings, use the [local setup](#quick-start-run-on-your-computer). See [docs/DEPLOY_FREE.md](docs/DEPLOY_FREE.md) for deployment details and post-deploy checks.
+
 ## Security scans and command-line use
 
 The repository includes scan workflows and a security policy. To use the local scanning/remediation CLI, install the scanner tools used by the agent (Semgrep, Gitleaks, and Trivy) and configure the repository and policy settings. Review the proposed changes before applying or merging them.

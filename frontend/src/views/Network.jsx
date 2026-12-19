@@ -85,6 +85,9 @@ export default function Network() {
     <div className="page">
       <header className="page-head"><h1>Network</h1><p>How your internet connection is doing right now, updated every two seconds. Unusual moments are flagged for you under Live alerts.</p></header>
       {offline && <Notice tone="bad"><strong>Can't reach the network monitor.</strong> Start it from the <code>backend</code> folder with <code>uvicorn app.main:app --port 8000</code>.</Notice>}
+      <Notice tone="info">
+        <strong>Hosted demo limitation:</strong> this deployed site analyzes the hosting server, not the live network of visitors or users. Browsers cannot safely read another device's network traffic or process usage. GitHub is deliberately disconnected to prevent unauthorized actions. To analyze your own computer in real time, download this repository and run the local version on your machine.
+      </Notice>
       <div className="stats">
         <Stat label="Download speed" value={num(last.down)} unit=" Mbps" />
         <Stat label="Upload speed" value={num(last.up)} unit=" Mbps" />

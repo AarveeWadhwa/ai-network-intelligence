@@ -123,13 +123,25 @@ def main() -> int:
     def limits() -> None:                                      # runs in the child before exec
         import resource
         if args.rlimit_as_mb:
-            cap = args.rlimit_as_mb * 1024 * 1024
-            resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
+            try:
+                cap = args.rlimit_as_mb * 1024 * 1024
+                resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
+            except (OSError, ValueError):
+                pass
         if args.rlimit_nproc:
-            resource.setrlimit(resource.RLIMIT_NPROC, (args.rlimit_nproc, args.rlimit_nproc))
-        fs = args.rlimit_fsize_mb * 1024 * 1024
-        resource.setrlimit(resource.RLIMIT_FSIZE, (fs, fs))
-        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+            try:
+                resource.setrlimit(resource.RLIMIT_NPROC, (args.rlimit_nproc, args.rlimit_nproc))
+            except (OSError, ValueError):
+                pass
+        try:
+            fs = args.rlimit_fsize_mb * 1024 * 1024
+            resource.setrlimit(resource.RLIMIT_FSIZE, (fs, fs))
+        except (OSError, ValueError):
+            pass
+        try:
+            resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        except (OSError, ValueError):
+            pass
 
     started = time.monotonic()
     with open(so, "wb") as fo, open(se, "wb") as fe:
