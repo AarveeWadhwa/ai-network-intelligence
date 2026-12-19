@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: ai-network-intelligence-demo
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: python scripts/run_hosted.py
+    healthCheckPath: /health
+    envVars:
+      - key: AGENT_API_TOKEN
+        generateValue: true
+      - key: AGENT_PUSH_ENABLED
+        value: "false"
+      - key: AGENT_ALLOW_MERGE
+        value: "false"
+      - key: AGENT_DATA_DIR
+        value: /srv/app/data/agent
+      - key: AGENT_POLICY_PATH
+        value: /srv/security-policy.json
