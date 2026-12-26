@@ -4,4 +4,4 @@ psutil
 python-dotenv
 matplotlib
 reportlab
-semgrep==1.189.0
+semgrep==1.190.0
